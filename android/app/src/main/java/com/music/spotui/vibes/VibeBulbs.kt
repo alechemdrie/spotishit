@@ -35,13 +35,24 @@ internal class VibeBulbs(private val density: Float) {
     private var colors = IntArray(0)
     private var triangles = ShortArray(0)
 
+    /** The number of quads (bulb parts) the arrays above describe. */
+    private var quads = 0
+
     /** Hangs [count] bulbs. [hook] gives the place of bulb number i in pixels and its tilt in radians. */
     fun hang(count: Int, hook: (Int, (Float, Float, Float) -> Unit) -> Unit) {
         if (paint.shader == null) paint.shader = BitmapShader(picture(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        val quads = count * PARTS.size
-        corners = FloatArray(quads * 8)
-        pieces = FloatArray(quads * 8)
-        colors = IntArray(quads * 4)
+        val quadCount = count * PARTS.size
+        quads = quadCount
+        corners = FloatArray(quadCount * 8)
+        pieces = FloatArray(quadCount * 8)
+        // The colour array is padded to the float count (quadCount * 8 entries, of which only
+        // the first quadCount * 4 are colours): drawVertices is given the number of values in
+        // the vertex arrays, but the Android 8 native implementation constructs its colour
+        // array with that same number and aborts on the length assert when the array holds
+        // only one colour per vertex (Galaxy S7 tombstones: AutoJavaIntArray aborting inside
+        // CanvasJNIL.drawVertices). Newer versions derive the vertex count from the float
+        // count and read only the first quadCount * 4 colours, so the padding is inert there.
+        colors = IntArray(quadCount * 8)
         triangles = ShortArray(quads * 6) { (it / 6 * 4 + QUAD[it % 6]).toShort() }
         for (i in 0 until count) hook(i) { x, y, tilt ->
             var left = 0f
@@ -62,8 +73,8 @@ internal class VibeBulbs(private val density: Float) {
 
     /** Draws the bulbs. [color] gives the colour of a part of bulb number i, by its place in [PARTS]. */
     fun draw(canvas: Canvas, color: (Int, Int) -> Int) {
-        if (colors.isEmpty()) return
-        for (q in 0 until colors.size / 4) colors.fill(color(q / PARTS.size, q % PARTS.size), q * 4, q * 4 + 4)
+        if (quads == 0) return
+        for (q in 0 until quads) colors.fill(color(q / PARTS.size, q % PARTS.size), q * 4, q * 4 + 4)
         canvas.drawVertices(
             Canvas.VertexMode.TRIANGLES, corners.size, corners, 0, pieces, 0, colors, 0, triangles, 0, triangles.size, paint,
         )
